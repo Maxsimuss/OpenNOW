@@ -1,6 +1,7 @@
 #include "streaming/rendering/HdrOutput.h"
 #include "streaming/rendering/HdrOutputPass.h"
 #include "streaming/rendering/HdrSwapChainRecovery.h"
+#include "streaming/rendering/VulkanHdrMetadata.h"
 #include "streaming/rendering/WaylandHdrOutput.h"
 #if defined(Q_OS_MACOS)
 #include "streaming/rendering/MetalHdrOutput.h"
@@ -22,6 +23,7 @@ std::atomic<bool> HdrOutput::s_hdrContent{false};
 HdrOutput::HdrOutput(QObject *parent) : QObject(parent)
 {
     m_waylandOutput = std::make_unique<WaylandHdrOutput>();
+    m_hdrMetadata = std::make_unique<VulkanHdrMetadata>();
     connect(m_waylandOutput.get(), &WaylandHdrOutput::changed, this, [this] {
         const bool outputSupported = m_waylandOutput->state().supported;
 #if defined(Q_OS_LINUX)
@@ -69,7 +71,10 @@ void HdrOutput::attach(QQuickWindow *window)
         }
     }, Qt::DirectConnection);
     connect(window, &QQuickWindow::afterRendering, this, [this] {
-        if (m_outputPass) m_outputPass->record(QQuickWindowPrivate::get(m_window)->swapchain);
+        auto *d = QQuickWindowPrivate::get(m_window);
+        if (m_outputPass) m_outputPass->record(d->swapchain);
+        // Without MaxCLL, KWin assumes 10,000-nit content and tone maps everything down.
+        m_hdrMetadata->apply(d->rhi, d->swapchain, float(m_waylandOutput->state().contentPeakNits()));
     }, Qt::DirectConnection);
     connect(window, &QQuickWindow::afterSynchronizing, this, [this] {
         if (!m_chromeSynchronized && m_chromeGuiReady.load()) {
@@ -129,7 +134,8 @@ void HdrOutput::publish(State state)
         if (wayland.supported && wayland.targetLuminanceProvided) {
             next.available = true;
             next.minimumNits = double(wayland.targetMinimumNits);
-            next.maximumNits = double(wayland.targetMaximumNits);
+            // The server encodes PQ relative to 203-nit white, not to this output's white.
+            next.maximumNits = wayland.contentPeakNits();
         }
 #if defined(Q_OS_WIN)
         const auto windows = state.supported ? activeWindowsHdrDisplay(m_window) : std::nullopt;

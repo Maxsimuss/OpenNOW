@@ -29,12 +29,24 @@ private slots:
     void configuredPqWithHeadroom()
     {
         auto value = hdrDescription();
-        for (double white : {80.0, 203.0, 500.0, 501.0, 600.0, 999.0}) {
+        for (double white : {25.0, 80.0, 203.0, 500.0, 501.0, 600.0, 999.0}) {
             value.white = white;
             const auto state = WaylandHdrOutput::stateForDescription(value);
             QVERIFY(state.supported);
             QCOMPARE(state.whiteNits, float(white));
         }
+    }
+
+    void contentPeakFollowsReferenceWhite()
+    {
+        auto value = hdrDescription();
+        value.white = 25;
+        value.targetMaximum = 428;
+        QCOMPARE(WaylandHdrOutput::stateForDescription(value).contentPeakNits(), 3403.0);
+        value.white = 1;
+        QCOMPARE(WaylandHdrOutput::stateForDescription(value).contentPeakNits(), 10000.0);
+        value.targetLuminance = false;
+        QCOMPARE(WaylandHdrOutput::stateForDescription(value).contentPeakNits(), 0.0);
     }
 
     void incompleteDescriptionsFailClosed()
@@ -130,7 +142,7 @@ private slots:
                 QVERIFY(!WaylandHdrOutput::stateForDescription(value).supported);
             }
         }
-        for (double white : {0.0, 79.0, 1000.0, 1001.0}) {
+        for (double white : {0.0, 1000.0, 1001.0}) {
             auto value = hdrDescription();
             value.white = white;
             QVERIFY(!WaylandHdrOutput::stateForDescription(value).supported);

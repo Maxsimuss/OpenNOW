@@ -232,7 +232,7 @@ priv fn open_candidate(library: av.Library, entry: vk.Entry, index: Option<u64>,
     } else {
         c"VK_KHR_surface+VK_KHR_xlib_surface+VK_KHR_xcb_surface+VK_KHR_wayland_surface"
     }, 0)
-    let _ = av.Calls.dict_set(set, options, c"device_extensions", c"VK_KHR_swapchain", 0)
+    let _ = av.Calls.dict_set(set, options, c"device_extensions", c"VK_KHR_swapchain+VK_EXT_hdr_metadata", 0)
     let _ = av.Calls.dict_set(set, options, c"limit_queues", c"2", 0)
     let slot = s.put_u64s([0])
     let which = match index { .Some(i) => s.put_str("$i"), .None => 0 }

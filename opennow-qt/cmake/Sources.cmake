@@ -24,6 +24,7 @@ set(OPENNOW_STREAM_PRESENTATION_SOURCES
     src/streaming/rendering/HdrOutput.cpp
     src/streaming/rendering/HdrOutput.h
     src/streaming/rendering/HdrOutputPass.h
+    src/streaming/rendering/VulkanHdrMetadata.h
     src/streaming/rendering/HdrChromeEffect.cpp
     src/streaming/rendering/HdrChromeEffect.h
     src/streaming/PhysicalKeyMap.cpp

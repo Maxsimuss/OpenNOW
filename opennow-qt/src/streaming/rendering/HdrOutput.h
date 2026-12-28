@@ -10,6 +10,7 @@
 
 class QQuickWindow;
 class HdrOutputPass;
+class VulkanHdrMetadata;
 class WaylandHdrOutput;
 
 class HdrOutput final : public QObject
@@ -73,6 +74,7 @@ private:
     bool m_chromeRequired = false;
     std::unique_ptr<HdrOutputPass> m_outputPass;
     std::unique_ptr<WaylandHdrOutput> m_waylandOutput;
+    std::unique_ptr<VulkanHdrMetadata> m_hdrMetadata;
     bool m_supported = false;
     bool m_hdrContent = false;
     int m_mode = 0;

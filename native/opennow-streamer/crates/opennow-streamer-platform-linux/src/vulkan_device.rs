@@ -410,7 +410,7 @@ mod implementation {
             ffi::av_dict_set(
                 &mut options,
                 c"device_extensions".as_ptr(),
-                c"VK_KHR_swapchain".as_ptr(),
+                c"VK_KHR_swapchain+VK_EXT_hdr_metadata".as_ptr(),
                 0,
             );
             ffi::av_dict_set(&mut options, c"limit_queues".as_ptr(), c"2".as_ptr(), 0);

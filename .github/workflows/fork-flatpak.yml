@@ -1,0 +1,51 @@
+name: Fork Flatpak
+
+# Unofficial x86_64 bundle for forks, on a GitHub-hosted runner.
+on:
+  push:
+    branches: [hdr-wayland-headroom]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  flatpak:
+    if: github.repository != 'OpenCloudGaming/OpenNOW'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    env:
+      FLATPAK_USER_DIR: ${{ github.workspace }}/build/flatpak/user
+      BUNDLE: OpenNOW-HDR-test-Linux-x64.flatpak
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Flatpak tools and SDK
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
+          kde=$(jq -er '."runtime-version"' opennow-qt/packaging/flatpak/io.github.opencloudgaming.OpenNOW.json)
+          flatpak install --user --noninteractive -y flathub \
+            "org.kde.Platform//$kde" "org.kde.Sdk//$kde" \
+            org.freedesktop.Sdk.Extension.rust-stable//25.08 \
+            org.freedesktop.Sdk.Extension.llvm20//25.08
+      - name: Build
+        run: |
+          python3 opennow-qt/packaging/flatpak/prepare_sources.py --version 1.0.9 --update-public-key ""
+          flatpak-builder --user --force-clean --jobs="$(nproc)" \
+            --state-dir=build/flatpak/state --repo=build/flatpak/repo \
+            build/flatpak/app opennow-qt/packaging/flatpak/io.github.opencloudgaming.OpenNOW.generated.json
+          flatpak build-bundle build/flatpak/repo "$BUNDLE" io.github.opencloudgaming.OpenNOW master \
+            --runtime-repo=https://flathub.org/repo/flathub.flatpakrepo
+      - name: Publish prerelease on this fork
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "hdr-test-$GITHUB_RUN_NUMBER" "$BUNDLE" --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --prerelease --title "Unofficial HDR test build $GITHUB_RUN_NUMBER" \
+            --notes "OpenNOW 1.0.9 RC 3 plus Wayland HDR headroom fixes. Not an official OpenNOW release."

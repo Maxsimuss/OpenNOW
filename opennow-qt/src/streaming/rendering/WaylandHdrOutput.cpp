@@ -391,7 +391,7 @@ WaylandHdrOutput::State WaylandHdrOutput::stateForDescription(const Description 
     const bool gammaWithHeadroom = value.gamma22 && value.maximum > value.white;
     if (!value.ready || !value.complete || !value.primaries || (!value.pq && !gammaWithHeadroom)
         || value.power || value.icc || !value.luminances || !std::isfinite(value.white)
-        || value.white < 80.0 || !std::isfinite(value.minimum)
+        || !std::isfinite(value.minimum)
         || value.minimum < 0.0 || value.minimum >= value.white || !std::isfinite(value.maximum)
         || value.maximum < value.white || value.maximum > 10000.0)
         return {};
