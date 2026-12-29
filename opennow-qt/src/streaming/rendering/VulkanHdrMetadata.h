@@ -14,6 +14,17 @@
 class VulkanHdrMetadata
 {
 public:
+    // Qt 6.11 and later pick this on Wayland, and then nobody tells the compositor about PQ.
+    static bool isPassThrough([[maybe_unused]] QRhi *rhi, [[maybe_unused]] QRhiSwapChain *swapChain)
+    {
+#ifdef OPENNOW_VULKAN_HDR_METADATA
+        return rhi->backend() == QRhi::Vulkan
+            && static_cast<QVkSwapChain *>(swapChain)->colorSpace == VK_COLOR_SPACE_PASS_THROUGH_EXT;
+#else
+        return false;
+#endif
+    }
+
     void apply(QRhi *rhi, QRhiSwapChain *swapChain, float peakNits)
     {
 #ifdef OPENNOW_VULKAN_HDR_METADATA

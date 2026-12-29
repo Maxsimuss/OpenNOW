@@ -62,6 +62,7 @@ void HdrOutput::attach(QQuickWindow *window)
         m_window->setRenderTarget({});
         QQuickWindowPrivate::get(m_window)->redirect.commandBuffer = nullptr;
         m_outputPass.reset();
+        m_waylandOutput->describeSurface(false);
         publish({});
     }, Qt::DirectConnection);
     connect(window, &QQuickWindow::beforeSynchronizing, this, [this] {
@@ -134,7 +135,7 @@ void HdrOutput::publish(State state)
         if (wayland.supported && wayland.targetLuminanceProvided) {
             next.available = true;
             next.minimumNits = double(wayland.targetMinimumNits);
-            // The server encodes PQ relative to 203-nit white, not to this output's white.
+            // Relative to the surface's reference white, not to this output's white.
             next.maximumNits = wayland.contentPeakNits();
             // Wayland reports neither of these. Claim full-frame peak and Rec. 2020 with D65 white,
             // because the core sends the server a complete display description or none.
@@ -204,7 +205,8 @@ void HdrOutput::updateOutput()
             && (sc->format() != QRhiSwapChain::HDR10
                 || (m_outputPass && m_outputPass->matches(d->rhi, sc)))) return;
 #if defined(Q_OS_LINUX) || defined(Q_OS_FREEBSD)
-    const bool platformReady = m_waylandOutput->state().supported;
+    const bool platformReady = m_waylandOutput->state().supported
+        && (QT_VERSION < QT_VERSION_CHECK(6, 11, 0) || m_waylandOutput->canDescribeSurface());
     constexpr bool wayland = true;
 #else
     const bool platformReady = true;
@@ -226,6 +228,8 @@ void HdrOutput::updateOutput()
     }
     const auto changeFormat = [&](QRhiSwapChain::Format format) {
         d->rhi->finish();
+        // The next swapchain's driver may tag the surface itself, and two tags are a fatal error.
+        m_waylandOutput->describeSurface(false);
         m_window->setRenderTarget({});
         d->redirect.commandBuffer = nullptr;
         m_outputPass.reset();
@@ -297,6 +301,10 @@ void HdrOutput::updateOutput()
         d->redirect.commandBuffer = nullptr;
         m_outputPass.reset();
     }
+    const bool describe = wayland && sc->format() == QRhiSwapChain::HDR10 && d->hasActiveSwapchain
+        && VulkanHdrMetadata::isPassThrough(d->rhi, sc);
+    const bool described = m_waylandOutput->describeSurface(describe) && describe;
+    if (describe && !described) m_probeRequested.store(true);
     State state;
     const auto info = sc->hdrInfo();
     state.outputMode = sc->format() == QRhiSwapChain::HDRExtendedSrgbLinear
@@ -324,5 +332,6 @@ void HdrOutput::updateOutput()
             && info.sdrWhiteLevel <= 500.0f)
         state.whiteNits = info.sdrWhiteLevel;
     // KWin maps the surface reference white to the configured output brightness.
+    if (described) state.whiteNits = float(WaylandHdrOutput::SurfaceWhiteNits);
     publish(state);
 }

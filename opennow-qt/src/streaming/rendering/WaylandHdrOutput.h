@@ -12,6 +12,9 @@ class WaylandHdrOutput final : public QObject
 {
     Q_OBJECT
 public:
+    // Reference white of the PQ surface that describeSurface() announces.
+    static constexpr double SurfaceWhiteNits = 100.0;
+
     struct State {
         bool supported = false;
         bool targetLuminanceProvided = false;
@@ -22,13 +25,13 @@ public:
         float targetMaximumNits = 0.0f;
         std::array<double, 8> targetPrimaries{};
 
-        // PQ level that lands on the display peak once the compositor maps PQ reference
-        // white (203 nits) onto the output's reference white. Zero when unknown. Protocol
+        // PQ level that lands on the display peak once the compositor maps our reference
+        // white onto the output's reference white. Zero when unknown. Protocol
         // luminances are rounded to whole nits, so assume the least favourable rounding.
         [[nodiscard]] double contentPeakNits() const
         {
             if (!supported || !targetLuminanceProvided) return 0.0;
-            const double peak = (double(targetMaximumNits) - 0.5) * 203.0 / (double(whiteNits) + 0.5);
+            const double peak = (double(targetMaximumNits) - 0.5) * SurfaceWhiteNits / (double(whiteNits) + 0.5);
             return std::clamp(std::floor(peak), 1.0, 10000.0);
         }
     };
@@ -37,6 +40,12 @@ public:
     ~WaylandHdrOutput() override;
     void attach(QWindow *window);
     [[nodiscard]] State state() const;
+    // Whether the compositor accepted the BT.2020 PQ description.
+    [[nodiscard]] bool canDescribeSurface() const;
+    // Tags the window's surface as BT.2020 PQ, or removes the tag. Takes effect with the next
+    // presented frame. Render thread only. A second tag from the driver is a protocol error, so
+    // use it only with a pass-through swapchain.
+    bool describeSurface(bool pq);
 
 signals:
     void changed();

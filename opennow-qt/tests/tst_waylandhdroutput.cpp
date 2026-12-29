@@ -42,7 +42,7 @@ private slots:
         auto value = hdrDescription();
         value.white = 25;
         value.targetMaximum = 428;
-        QCOMPARE(WaylandHdrOutput::stateForDescription(value).contentPeakNits(), 3403.0);
+        QCOMPARE(WaylandHdrOutput::stateForDescription(value).contentPeakNits(), 1676.0);
         value.white = 1;
         QCOMPARE(WaylandHdrOutput::stateForDescription(value).contentPeakNits(), 10000.0);
         value.targetLuminance = false;

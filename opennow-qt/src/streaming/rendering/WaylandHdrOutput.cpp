@@ -89,6 +89,17 @@ struct WaylandHdrOutput::Private
     uint32_t managerName = 0;
     bool registryReady = false;
     bool managerReady = false;
+    mutable QMutex surfaceMutex;
+    wp_image_description_v1 *pqDescription = nullptr;
+    wp_color_management_surface_v1 *colorSurface = nullptr;
+    wl_surface *describedSurface = nullptr;
+    bool pqReady = false;
+    bool parametric = false;
+    bool setLuminances = false;
+    bool setMastering = false;
+    bool relativeBpc = false;
+    bool bt2020 = false;
+    bool pq = false;
     wp_image_description_v1 *description = nullptr;
     wp_image_description_info_v1 *information = nullptr;
     QTimer requestTimeout;
@@ -106,6 +117,63 @@ struct WaylandHdrOutput::Private
         auto *native = QGuiApplication::platformNativeInterface();
         return native && screen
             ? static_cast<wl_output *>(native->nativeResourceForScreen("output", screen)) : nullptr;
+    }
+
+    // Caller holds surfaceMutex.
+    void clearSurface()
+    {
+        if (colorSurface) wp_color_management_surface_v1_destroy(colorSurface);
+        colorSurface = nullptr;
+        describedSurface = nullptr;
+    }
+
+    void releaseSurface()
+    {
+        QMutexLocker lock(&surfaceMutex);
+        clearSurface();
+    }
+
+    void clearPqDescription()
+    {
+        QMutexLocker lock(&surfaceMutex);
+        clearSurface();
+        if (pqDescription) wp_image_description_v1_destroy(pqDescription);
+        pqDescription = nullptr;
+        pqReady = false;
+    }
+
+    void createPqDescription()
+    {
+        if (pqDescription || !parametric || !setLuminances || !setMastering || !relativeBpc
+            || !bt2020 || !pq) return;
+        auto *creator = wp_color_manager_v1_create_parametric_creator(manager);
+        wp_image_description_creator_params_v1_set_primaries_named(creator,
+            WP_COLOR_MANAGER_V1_PRIMARIES_BT2020);
+        wp_image_description_creator_params_v1_set_tf_named(creator,
+            WP_COLOR_MANAGER_V1_TRANSFER_FUNCTION_ST2084_PQ);
+        wp_image_description_creator_params_v1_set_luminances(creator, 0, 10000,
+            uint32_t(SurfaceWhiteNits));
+        wp_image_description_creator_params_v1_set_mastering_display_primaries(creator,
+            708000, 292000, 170000, 797000, 131000, 46000, 312700, 329000);
+        wp_image_description_creator_params_v1_set_mastering_luminance(creator, 0, 10000);
+        wp_image_description_creator_params_v1_set_max_cll(creator, 10000);
+        wp_image_description_creator_params_v1_set_max_fall(creator, 1000);
+        static const wp_image_description_v1_listener listener{
+            [](void *, wp_image_description_v1 *, uint32_t, const char *message) {
+                qWarning("The compositor rejected the HDR10 surface description: %s", message);
+            },
+            [](void *data, wp_image_description_v1 *, uint32_t) {
+                auto *d = static_cast<Private *>(data);
+                {
+                    QMutexLocker lock(&d->surfaceMutex);
+                    d->pqReady = true;
+                }
+                emit d->q->changed();
+            }
+        };
+        pqDescription = wp_image_description_creator_params_v1_create(creator);
+        wp_image_description_v1_add_listener(pqDescription, &listener, this);
+        wl_display_flush(display());
     }
 
     void clearOutput()
@@ -220,13 +288,29 @@ struct WaylandHdrOutput::Private
         auto *d = static_cast<Private *>(data);
         if (QByteArrayView(interface) != wp_color_manager_v1_interface.name || d->manager) return;
         static const wp_color_manager_v1_listener listener{
-            [](void *, wp_color_manager_v1 *, uint32_t) {},
-            [](void *, wp_color_manager_v1 *, uint32_t) {},
-            [](void *, wp_color_manager_v1 *, uint32_t) {},
-            [](void *, wp_color_manager_v1 *, uint32_t) {},
+            [](void *data, wp_color_manager_v1 *, uint32_t intent) {
+                if (intent == WP_COLOR_MANAGER_V1_RENDER_INTENT_RELATIVE_BPC)
+                    static_cast<Private *>(data)->relativeBpc = true;
+            },
+            [](void *data, wp_color_manager_v1 *, uint32_t feature) {
+                auto *d = static_cast<Private *>(data);
+                if (feature == WP_COLOR_MANAGER_V1_FEATURE_PARAMETRIC) d->parametric = true;
+                if (feature == WP_COLOR_MANAGER_V1_FEATURE_SET_LUMINANCES) d->setLuminances = true;
+                if (feature == WP_COLOR_MANAGER_V1_FEATURE_SET_MASTERING_DISPLAY_PRIMARIES)
+                    d->setMastering = true;
+            },
+            [](void *data, wp_color_manager_v1 *, uint32_t tf) {
+                if (tf == WP_COLOR_MANAGER_V1_TRANSFER_FUNCTION_ST2084_PQ)
+                    static_cast<Private *>(data)->pq = true;
+            },
+            [](void *data, wp_color_manager_v1 *, uint32_t primaries) {
+                if (primaries == WP_COLOR_MANAGER_V1_PRIMARIES_BT2020)
+                    static_cast<Private *>(data)->bt2020 = true;
+            },
             [](void *data, wp_color_manager_v1 *) {
                 auto *d = static_cast<Private *>(data);
                 d->managerReady = true;
+                d->createPqDescription();
                 d->invalidate();
             }
         };
@@ -243,6 +327,7 @@ struct WaylandHdrOutput::Private
         d->invalidate();
         d->clearOutput();
         if (name == d->managerName && d->manager) {
+            d->clearPqDescription();
             wp_color_manager_v1_destroy(d->manager);
             d->manager = nullptr;
             d->managerName = 0;
@@ -333,6 +418,7 @@ WaylandHdrOutput::~WaylandHdrOutput()
 #ifdef OPENNOW_WAYLAND_HDR
     d->clearRequest();
     d->clearOutput();
+    d->clearPqDescription();
     if (d->sync) wl_callback_destroy(d->sync);
     if (d->manager) wp_color_manager_v1_destroy(d->manager);
     if (d->registry) wl_registry_destroy(d->registry);
@@ -366,6 +452,43 @@ WaylandHdrOutput::State WaylandHdrOutput::state() const
 {
     QMutexLocker lock(&d->mutex);
     return d->snapshot;
+}
+
+bool WaylandHdrOutput::canDescribeSurface() const
+{
+#ifdef OPENNOW_WAYLAND_HDR
+    QMutexLocker lock(&d->surfaceMutex);
+    return d->pqReady;
+#else
+    return false;
+#endif
+}
+
+bool WaylandHdrOutput::describeSurface(bool pq)
+{
+#ifdef OPENNOW_WAYLAND_HDR
+    QMutexLocker lock(&d->surfaceMutex);
+    if (!pq) {
+        d->clearSurface();
+        return true;
+    }
+    auto *native = QGuiApplication::platformNativeInterface();
+    auto *surface = native && d->window && d->window->handle()
+        ? static_cast<wl_surface *>(native->nativeResourceForWindow("surface", d->window)) : nullptr;
+    if (!surface || !d->pqReady || !d->manager) return false;
+    if (d->colorSurface && d->describedSurface == surface) return true;
+    d->clearSurface();
+    d->colorSurface = wp_color_manager_v1_get_surface(d->manager, surface);
+    if (!d->colorSurface) return false;
+    d->describedSurface = surface;
+    // No tone mapping by the compositor: the seat already masters for this display's peak.
+    wp_color_management_surface_v1_set_image_description(d->colorSurface, d->pqDescription,
+        WP_COLOR_MANAGER_V1_RENDER_INTENT_RELATIVE_BPC);
+    return true;
+#else
+    Q_UNUSED(pq);
+    return false;
+#endif
 }
 
 void WaylandHdrOutput::publish(State value)
@@ -425,14 +548,23 @@ bool WaylandHdrOutput::eventFilter(QObject *watched, QEvent *event)
         case QEvent::PlatformSurface:
             d->surfaceAlive = static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType()
                 == QPlatformSurfaceEvent::SurfaceCreated;
+#ifdef OPENNOW_WAYLAND_HDR
+            d->releaseSurface();
+#endif
             d->invalidate();
             break;
         case QEvent::Move:
         case QEvent::Resize:
             d->windowGeometryChanged();
             break;
-        case QEvent::Show:
         case QEvent::Hide:
+#ifdef OPENNOW_WAYLAND_HDR
+            // Qt destroys the wl_surface with the hidden window and may reuse its address.
+            d->releaseSurface();
+#endif
+            d->invalidate();
+            break;
+        case QEvent::Show:
         case QEvent::WindowStateChange:
         case QEvent::DevicePixelRatioChange:
             d->invalidate();
