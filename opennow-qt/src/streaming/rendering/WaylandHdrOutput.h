@@ -12,8 +12,9 @@ class WaylandHdrOutput final : public QObject
 {
     Q_OBJECT
 public:
-    // Reference white of the PQ surface that describeSurface() announces.
-    static constexpr double SurfaceWhiteNits = 100.0;
+    // Reference white of the PQ surface that describeSurface() announces. HDR games put their
+    // white at 203 nits, so this shows it at the desktop's white.
+    static constexpr double SurfaceWhiteNits = 203.0;
 
     struct State {
         bool supported = false;
