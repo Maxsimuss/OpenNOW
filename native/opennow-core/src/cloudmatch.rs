@@ -2157,7 +2157,12 @@ fn build_create_body(app_id: &str, params: &Value, settings: &Value, device_id: 
         "audioMode":2,
         "metaData":metadata,
         "sdrHdrMode":if hdr { 1 } else { 0 },
-        "clientDisplayHdrCapabilities":null,
+        // Static HDR10 metadata, type 1. The values are the ones the retired desktop client sent.
+        "clientDisplayHdrCapabilities":if hdr {
+            json!({"version":1,"hdrEdrSupportedFlagsInUint32":1,"static_metadata_descriptor_id":0})
+        } else {
+            Value::Null
+        },
         "surroundAudioInfo":0,
         "remoteControllersBitmap":0,
         "clientTimezoneOffset":client_timezone_offset_ms(*chrono::Local::now().offset()),

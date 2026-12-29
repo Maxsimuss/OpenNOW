@@ -104,8 +104,9 @@ struct WaylandPointerCapture::Private
     }
 
     static void motion(void *data, zwp_relative_pointer_v1 *, uint32_t, uint32_t,
-                       wl_fixed_t, wl_fixed_t, wl_fixed_t dx, wl_fixed_t dy)
+                       wl_fixed_t dx, wl_fixed_t dy, wl_fixed_t, wl_fixed_t)
     {
+        // The accelerated deltas follow the desktop's pointer speed; the last two are raw.
         auto *d = static_cast<Private *>(data);
         if (!d->locked || !d->window || !d->window->isActive()) return;
         const auto delta = boundedDelta(d->remainder,

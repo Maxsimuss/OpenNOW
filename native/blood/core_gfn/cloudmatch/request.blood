@@ -60,6 +60,16 @@ priv fn monitor_display_data(hdr: bool, settings: core_app.json.Value) -> core_a
     data
 }
 
+/// Static HDR10 metadata, type 1. The values are the ones the retired desktop client sent.
+priv fn hdr_capabilities(hdr: bool) -> core_app.json.Value {
+    if !hdr { return .Null }
+    core_app.json.Object.new()
+        .with("version", core_app.json.i64(1))
+        .with("hdrEdrSupportedFlagsInUint32", core_app.json.i64(1))
+        .with("static_metadata_descriptor_id", core_app.json.i64(0))
+        .into_value()
+}
+
 priv fn copy_of(value: core_app.json.Value, key: str) -> core_app.json.Value { value.index(key).to_value() }
 
 /// DPI for `clientRequestMonitorSettings` (remote Windows UI scale): the reported physical screen
@@ -187,7 +197,7 @@ priv fn build_create_body(app_id: str, params: core_app.json.Value, settings: co
         .with("audioMode", core_app.json.i64(2))
         .with("metaData", core_app.json.array(move metadata))
         .with("sdrHdrMode", core_app.json.i64(hdr_mode))
-        .with("clientDisplayHdrCapabilities", .Null)
+        .with("clientDisplayHdrCapabilities", hdr_capabilities(hdr))
         .with("surroundAudioInfo", core_app.json.i64(0))
         .with("remoteControllersBitmap", core_app.json.i64(if webrtc { 1 } else { 0 }))
         .with("clientTimezoneOffset", core_app.json.i64(client_timezone_offset_ms(local_offset_seconds())))

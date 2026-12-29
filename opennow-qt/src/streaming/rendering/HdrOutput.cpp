@@ -136,6 +136,10 @@ void HdrOutput::publish(State state)
             next.minimumNits = double(wayland.targetMinimumNits);
             // The server encodes PQ relative to 203-nit white, not to this output's white.
             next.maximumNits = wayland.contentPeakNits();
+            // Wayland reports neither of these. Claim full-frame peak and Rec. 2020 with D65 white,
+            // because the core sends the server a complete display description or none.
+            next.maximumFullFrameNits = next.maximumNits;
+            next.chromaticity = {0.708, 0.292, 0.170, 0.797, 0.131, 0.046, 0.3127, 0.3290};
         }
 #if defined(Q_OS_WIN)
         const auto windows = state.supported ? activeWindowsHdrDisplay(m_window) : std::nullopt;
