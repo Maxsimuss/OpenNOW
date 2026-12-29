@@ -346,6 +346,8 @@ pub fn CloudMatchService.poll(s: CloudMatchService, params: core_app.json.Value,
         }
     }
     if !payload.index("session").index("sessionId").is_str(session_id) { fail upstream("CloudMatch returned a different session ID") }
+    let reported = payload.index("session").to_value()
+    if reported.index("finalizedStreamingFeatures").as_object().is_some() { log_server_hdr("ready", reported) }
     let info = session_info(payload, server, state.zone, state.app_id, device_id)?
     if number_is(info.index("status"), 7) { clear_allocation_record(s, .Some(session_id))? }
     preserve_session_profile(mut info, state.info)

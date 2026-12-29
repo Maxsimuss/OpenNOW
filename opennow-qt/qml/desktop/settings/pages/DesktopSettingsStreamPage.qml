@@ -103,7 +103,7 @@ Column {
         DesktopSettingsRow {
             visible: page.settingsScreen.boolSetting("enableHdr", false)
             width: parent.width; paperStyle: true; glyph: "sun"; title: qsTr("Always request HDR")
-            description: qsTr("Requests HDR even when GeForce NOW does not list it for a game. The game or server can still refuse it. Applies to the next session.")
+            description: qsTr("Requests HDR even when GeForce NOW does not list it for a game. On Linux, it also presents this device to GeForce NOW as a Windows PC. The game or server can still refuse it. Applies to the next session.")
             DesktopSettingsToggle {
                 objectName: "alwaysRequestHdrToggle"
                 checked: page.settingsScreen.boolSetting("alwaysRequestHdr", false)

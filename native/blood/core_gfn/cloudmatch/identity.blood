@@ -74,3 +74,29 @@ priv fn apply_session_client_identity(auth: core_gfn.gfn.AuthSession, mut body: 
     set_header(mut headers, "nv-device-os", "WINDOWS")
     set_header(mut headers, "nv-device-make", "UNKNOWN")
 }
+
+/// Experiment: NVIDIA's desktop Linux client has no HDR, so the server may ignore HDR requests from
+/// one. With `alwaysRequestHdr`, an HDR session is created as a Steam Deck or Windows client.
+priv fn apply_hdr_client_identity(settings: core_app.json.Value, mut body: core_app.json.Value, mut headers: Vec<(str, str)>) {
+    let hdr = value_i64(body.index("sessionRequestData").index("sdrHdrMode")) == .Some(1)
+    if !hdr || !setting_bool(settings, "alwaysRequestHdr", false) || on_windows() || on_macos() { return }
+    if setting_bool(settings, "identifyAsSteamDeck", false) {
+        set_header(mut headers, "nv-device-os", "STEAMOS")
+        set_header(mut headers, "nv-device-type", "CONSOLE")
+        set_header(mut headers, "nv-device-make", "VALVE")
+        set_header(mut headers, "nv-device-model", "STEAMDECK")
+        return
+    }
+    let user_agent = "GFN-PC/30.0 (Windows NT 10.0) BifrostClientSDK/4.9 (38495286)"
+    set_member(mut body, "sessionRequestData", "clientPlatformName", core_app.json.string("Windows"))
+    set_header(mut headers, "user-agent", user_agent)
+    set_header(mut headers, "x-nv-client-identity", user_agent)
+    set_header(mut headers, "nv-device-os", "WINDOWS")
+}
+
+/// What the server itself says about HDR. The profile's `enableHdr` can be an echo of our request.
+priv fn log_server_hdr(stage: str, session: core_app.json.Value) needs { std.sys.Stdio } {
+    let monitor = session.index("monitorSettings").index_at(0)
+    let finalized = session.index("finalizedStreamingFeatures")
+    std.sys.Stdio.eprintln("CloudMatch HDR $stage: platform=${session.index("sessionRequestData").index("clientPlatformName").to_value().to_text()} session=${session.index("sdrHdrMode").to_value().to_text()} monitor=${monitor.index("sdrHdrMode").to_value().to_text()} requested=${session.index("sessionRequestData").index("sdrHdrMode").to_value().to_text()} bitDepth=${finalized.index("bitDepth").to_value().to_text()} trueHdr=${finalized.index("trueHdr").to_value().to_text()}")
+}
