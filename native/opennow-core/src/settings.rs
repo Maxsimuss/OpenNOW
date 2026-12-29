@@ -1410,7 +1410,7 @@ fn defaults() -> Map<String, Value> {
         "nativeCloudGsyncMode":"auto", "nativeD3dFullscreenMode":"auto",
         "nativeExternalRenderer":false, "transportMode":"nvst", "allianceWebrtcCompatibility":false, "webrtcCompatibilityMode":"auto", "showNativeStreamerStats":false,
         "codec":"auto", "fallbackCodec":"auto", "decoderPreference":"auto",
-        "encoderPreference":"auto", "colorQuality":"8bit_420", "enableHdr":false, "region":"", "regionProviderIdpId":"", "providerRegions":{},
+        "encoderPreference":"auto", "colorQuality":"8bit_420", "enableHdr":false, "alwaysRequestHdr":false, "region":"", "regionProviderIdpId":"", "providerRegions":{},
         "suppressTenBitWarning":false,
         "sessionProxyEnabled":false, "sessionProxyUrl":"", "clipboardPaste":false, "networkTest":false,
         "suppressAwdlWhileStreaming":false,

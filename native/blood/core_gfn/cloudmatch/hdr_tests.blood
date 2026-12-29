@@ -44,7 +44,11 @@ test "launched variant without HDR requests SDR for that session only" {
             assert at(hdr_body, "/sessionRequestData/sdrHdrMode") == "1"
             assert at(hdr_body, DISPLAY).starts_with("{")
         }
-        let off = resolved(catalog_hdr_settings(json(r#"{"codec":"auto","enableHdr":false,"colorQuality":"8bit_420"}"#), capabilities, json(r#"{"features":[]}"#)), capabilities)?
+        let forced = resolved(catalog_hdr_settings(json(r#"{"codec":"auto","enableHdr":true,"alwaysRequestHdr":true,"colorQuality":"8bit_420"}"#), capabilities, json(r#"{"features":["rtx"]}"#)), capabilities)?
+        assert at(forced, "/hdrDowngrade") == "null"
+        let forced_body = body_for("{}", forced)
+        assert at(forced_body, "/sessionRequestData/sdrHdrMode") == "1" && at(forced_body, "$FEATURES/bitDepth") == "1"
+        let off = resolved(catalog_hdr_settings(json(r#"{"codec":"auto","enableHdr":false,"alwaysRequestHdr":true,"colorQuality":"8bit_420"}"#), capabilities, json(r#"{"features":[]}"#)), capabilities)?
         assert at(off, "/hdrDowngrade") == "null"
         assert at(body_for("{}", off), "/sessionRequestData/sdrHdrMode") == "0"
         // A display without HDR output is already SDR.

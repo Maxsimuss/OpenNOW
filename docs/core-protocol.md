@@ -1259,6 +1259,12 @@ output falls back to the requested-content defaults instead of replaying the pre
 display's luminance. Claim and resume requests do not carry monitor settings at all, so
 they cannot replay one either.
 
+Fresh creation sends the official `clientPhysicalResolution` metadata pair, with
+`{"horizontalPixels":W,"verticalPixels":H}` set to the requested stream size. Resume omits it.
+Without the pair, seats have ended 10-bit sessions of 1200 lines or less with `0x800e8605`
+(the seat could not scale the captured frame). That the pair prevents this still needs a live
+10-bit session at 1080p.
+
 The normalized server response carries `negotiatedStreamProfile.enableHdr: boolean`. It
 comes from the returned session's `sdrHdrMode`, then the returned monitor's mode, then the
 returned session-request mode; missing or unsupported modes mean SDR. An explicit server
@@ -1271,7 +1277,8 @@ requested-content luminance, and `trueHdr`; only an existing-session claim uses 
 Attachment revalidates the session's HDR codec/color profile and current window output, so
 moving to an SDR display cannot silently resume an HDR stream as SDR.
 
-Fresh creation also applies the launched store version's catalog HDR support. When
+Fresh creation also applies the launched store version's catalog HDR support, unless the
+`alwaysRequestHdr` setting (default false) is on. It does not turn HDR on by itself. When
 `enableHdr` is on, the window output reports native HDR, and the exact variant that
 `catalog.launch.inspect` validated for this launch has a `features` array without `hdr`,
 the core requests that one session as SDR before resolving the embedded profile: the

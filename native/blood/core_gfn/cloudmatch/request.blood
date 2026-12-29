@@ -89,6 +89,14 @@ priv fn pair(key: str, value: str) -> core_app.json.Value {
         .into_value()
 }
 
+priv fn physical_resolution(width: i64, height: i64) -> str {
+    core_app.json.Object.new()
+        .with("horizontalPixels", core_app.json.i64(width))
+        .with("verticalPixels", core_app.json.i64(height))
+        .into_value()
+        .to_text()
+}
+
 /// The codec is only read here to constrain the color request. It is never sent to CloudMatch: the
 /// official client picks it locally and announces it at RTSP time.
 priv fn requests_hdr(settings: core_app.json.Value, codec: i64) -> bool {
@@ -143,7 +151,11 @@ priv fn build_create_body(app_id: str, params: core_app.json.Value, settings: co
     let hdr_mode: i64 = if hdr { 1 } else { 0 }
     let (bit_depth, chroma) = requested_color(settings, codec, hdr)
     let webrtc = settings.index("allianceWebrtcCompatibility").is_true()
-    let metadata: Vec<core_app.json.Value> = [pair("wssignaling", "1"), pair("SubSessionId", random_uuid()), pair("surroundAudioInfo", "2")]
+    // Seats failed to scale 10-bit frames at 1200 lines or less without clientPhysicalResolution (0x800e8605).
+    let metadata: Vec<core_app.json.Value> = [
+        pair("wssignaling", "1"), pair("SubSessionId", random_uuid()), pair("surroundAudioInfo", "2"),
+        pair("clientPhysicalResolution", physical_resolution(width, height)),
+    ]
     if webrtc { metadata.push(pair("GSStreamerType", "WebRTC")) }
     let monitor = core_app.json.Object.new()
         .with("monitorId", core_app.json.i64(0))
@@ -221,7 +233,11 @@ priv fn build_resume_body(app_id: str, session: core_app.json.Value, settings: c
         let _ = request.insert("sdkVersion", core_app.json.string("1.0"))
         let _ = request.insert("enhancedStreamMode", core_app.json.i64(1))
     }
-    let _ = request.insert("metaData", copy(source, "metaData"))
+    let metadata: Vec<core_app.json.Value> = []
+    for entry in items_of(source.to_value(), "metaData") {
+        if !entry.index("key").is_str("clientPhysicalResolution") { metadata.push(entry.clone()) }
+    }
+    let _ = request.insert("metaData", core_app.json.array(move metadata))
     let allocated = session.index("sessionRequestData")
     for key in ["appLaunchMode", "enablePersistingInGameSettings", "clientPlatformName"] {
         if !allocated.index(key).is_null() { let _ = request.insert(key, copy(allocated, key)) }

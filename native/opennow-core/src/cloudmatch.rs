@@ -88,7 +88,11 @@ pub(crate) fn catalog_hdr_settings(settings: &Value, runtime: &Value, variant: &
     let declares_hdr = variant["features"]
         .as_array()
         .map(|features| features.iter().any(|feature| feature == "hdr"));
-    if setting_bool(&settings, "enableHdr", false) && display_hdr && declares_hdr == Some(false) {
+    if setting_bool(&settings, "enableHdr", false)
+        && !setting_bool(&settings, "alwaysRequestHdr", false)
+        && display_hdr
+        && declares_hdr == Some(false)
+    {
         settings["enableHdr"] = json!(false);
         settings["hdrDowngrade"] = json!("game-unsupported");
     }
@@ -2099,6 +2103,9 @@ fn build_create_body(app_id: &str, params: &Value, settings: &Value, device_id: 
         json!({"key":"wssignaling","value":"1"}),
         json!({"key":"SubSessionId","value":random_uuid()}),
         json!({"key":"surroundAudioInfo","value":"2"}),
+        // Seats failed to scale 10-bit frames at 1200 lines or less without it (0x800e8605).
+        json!({"key":"clientPhysicalResolution",
+            "value":json!({"horizontalPixels":width,"verticalPixels":height}).to_string()}),
     ];
     // requestedStreamingFeatures, field-for-field with the official Bifrost request
     // builder: reflex, bitDepth, cloudGsync, enabledL4S, mouseMovementFlags, trueHdr,
@@ -7012,7 +7019,15 @@ mod tests {
             assert_eq!(request["sdrHdrMode"], 1, "{unknown}");
         }
 
-        let hdr_off = json!({"codec":"auto","enableHdr":false,"colorQuality":"8bit_420"});
+        let forced = json!({"codec":"auto","enableHdr":true,"alwaysRequestHdr":true,
+            "colorQuality":"8bit_420"});
+        let (hdr, resolved) = request(&forced, &json!({"features":["rtx"]}));
+        assert!(resolved["hdrDowngrade"].is_null());
+        assert_eq!(hdr["sdrHdrMode"], 1);
+        assert_eq!(hdr["requestedStreamingFeatures"]["bitDepth"], 1);
+
+        let hdr_off = json!({"codec":"auto","enableHdr":false,"alwaysRequestHdr":true,
+            "colorQuality":"8bit_420"});
         let (request, resolved) = request(&hdr_off, &json!({"features":[]}));
         assert!(resolved["hdrDowngrade"].is_null());
         assert_eq!(request["sdrHdrMode"], 0);
@@ -7707,6 +7722,27 @@ mod tests {
     }
 
     #[test]
+    fn physical_resolution_matches_the_requested_stream_size() {
+        for (resolution, width, height) in [("1920x1080", 1920, 1080), ("2560x1440", 2560, 1440)] {
+            let body = build_create_body(
+                "12345",
+                &json!({}),
+                &json!({"resolution":resolution}),
+                "device-id",
+            );
+            let request = &body["sessionRequestData"];
+            assert_eq!(
+                request["metaData"][3],
+                json!({"key":"clientPhysicalResolution",
+                    "value":format!("{{\"horizontalPixels\":{width},\"verticalPixels\":{height}}}")})
+            );
+            let monitor = &request["clientRequestMonitorSettings"][0];
+            assert_eq!(monitor["widthInPixels"], width);
+            assert_eq!(monitor["heightInPixels"], height);
+        }
+    }
+
+    #[test]
     fn session_metadata_contains_only_owned_values() {
         let body = build_create_body(
             "12345",
@@ -7718,14 +7754,15 @@ mod tests {
             "device-id",
         );
         let metadata = body["sessionRequestData"]["metaData"].as_array().unwrap();
-        assert_eq!(metadata.len(), 3);
+        assert_eq!(metadata.len(), 4);
         assert_eq!(metadata[0], json!({"key":"wssignaling","value":"1"}));
         assert_eq!(metadata[1]["key"], "SubSessionId");
         assert_eq!(metadata[2]["key"], "surroundAudioInfo");
+        assert_eq!(metadata[3]["key"], "clientPhysicalResolution");
         assert!(metadata.iter().all(|entry| {
             !matches!(
                 entry["key"].as_str(),
-                Some("networkType" | "ClientImeSupport" | "clientPhysicalResolution")
+                Some("networkType" | "ClientImeSupport")
             ) && !entry["key"].as_str().unwrap().starts_with("latency@")
         }));
     }

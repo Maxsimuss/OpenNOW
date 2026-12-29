@@ -101,16 +101,32 @@ test "session metadata matches the official pair set" {
     }
 }
 
+test "physical resolution matches the requested stream size" {
+    provide { std.sys.Host, base.crypto.Native, base.net.SystemSettings } {
+        for (width, height) in [("1920", "1080"), ("2560", "1440")] {
+            let body = body_for("{}", filled(r#"{"resolution":"@x@"}"#, [width, height]))
+            let physical = body.pointer("/sessionRequestData/metaData/3")
+            assert physical is .Some(_)
+            if physical is .Some(entry) {
+                assert entry.index("key").is_str("clientPhysicalResolution")
+                assert entry.index("value").str_or("") == filled(r#"{"horizontalPixels":@,"verticalPixels":@}"#, [width, height]).to_text()
+            }
+            assert at(body, "$MONITOR/widthInPixels") == width && at(body, "$MONITOR/heightInPixels") == height
+        }
+    }
+}
+
 test "session metadata contains only owned values" {
     provide { std.sys.Host, base.crypto.Native, base.net.SystemSettings } {
         let body = body(
             r#"{"zone":"eu-netherlands-north.cloudmatchbeta.nvidiagrid.net","networkType":"Ethernet","ClientImeSupport":"1","latency@eu-netherlands-north.cloudmatchbeta.nvidiagrid.net":12}"#,
             r#"{"resolution":"2560x1440","windowWidth":2560,"windowHeight":1440,"nativeHdrDisplay":{"minimumNits":0.005,"maximumNits":620}}"#,
         )
-        assert has(body, "/sessionRequestData/metaData/2") && !has(body, "/sessionRequestData/metaData/3")
+        assert has(body, "/sessionRequestData/metaData/3") && !has(body, "/sessionRequestData/metaData/4")
         assert at(body, "/sessionRequestData/metaData/0") == r#"{"key":"wssignaling","value":"1"}"#
         assert at(body, "/sessionRequestData/metaData/1/key") == "\"SubSessionId\""
         assert at(body, "/sessionRequestData/metaData/2/key") == "\"surroundAudioInfo\""
+        assert at(body, "/sessionRequestData/metaData/3/key") == "\"clientPhysicalResolution\""
     }
 }
 

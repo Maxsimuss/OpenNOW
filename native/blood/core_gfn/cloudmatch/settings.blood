@@ -35,7 +35,8 @@ pub fn allocation_settings(settings: core_app.json.Value, auth: core_gfn.gfn.Aut
     out
 }
 
-/// Turns HDR off for one session when the launched variant lists its features without HDR.
+/// Turns HDR off for one session when the launched variant lists its features without HDR, unless
+/// `alwaysRequestHdr` is on.
 pub fn catalog_hdr_settings(settings: core_app.json.Value, runtime: core_app.json.Value, variant: core_app.json.Value) -> core_app.json.Value {
     let display_hdr = match runtime.get("nativeHdrSupported") {
         .Some(value) => value.is_true()
@@ -44,7 +45,8 @@ pub fn catalog_hdr_settings(settings: core_app.json.Value, runtime: core_app.jso
     let out = settings.clone()
     let .Some(features) = variant.index("features").as_array() else { return out }
     let declares_hdr = features.any({ feature => feature.is_str("hdr") })
-    if setting_bool(settings, "enableHdr", false) && display_hdr && !declares_hdr {
+    let forced = setting_bool(settings, "alwaysRequestHdr", false)
+    if setting_bool(settings, "enableHdr", false) && !forced && display_hdr && !declares_hdr {
         out.set("enableHdr", core_app.json.bool(false))
         out.set("hdrDowngrade", core_app.json.string("game-unsupported"))
     }

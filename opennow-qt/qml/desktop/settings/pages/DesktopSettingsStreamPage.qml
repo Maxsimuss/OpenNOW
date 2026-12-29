@@ -100,6 +100,17 @@ Column {
                 onValueChangedByUser: value => page.settingsScreen.setSetting("enableHdr", value)
             }
         }
+        DesktopSettingsRow {
+            visible: page.settingsScreen.boolSetting("enableHdr", false)
+            width: parent.width; paperStyle: true; glyph: "sun"; title: qsTr("Always request HDR")
+            description: qsTr("Requests HDR even when GeForce NOW does not list it for a game. The game or server can still refuse it. Applies to the next session.")
+            DesktopSettingsToggle {
+                objectName: "alwaysRequestHdrToggle"
+                checked: page.settingsScreen.boolSetting("alwaysRequestHdr", false)
+                Accessible.name: qsTr("Always request HDR")
+                onValueChangedByUser: value => page.settingsScreen.setSetting("alwaysRequestHdr", value)
+            }
+        }
         DesktopSettingsChoice {
             objectName: "colorQualityChoice"
             width: parent.width; glyph: "sun"; title: qsTr("Color quality")
